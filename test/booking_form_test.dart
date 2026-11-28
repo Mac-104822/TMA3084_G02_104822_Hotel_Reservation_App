@@ -56,6 +56,7 @@ void main() {
     await pumpForm(tester);
 
     await tester.enterText(field('Guest name'), 'Ali Hassan');
+    await tester.enterText(field('Email address'), 'ali@gmail.com');
     await tester.enterText(field('Phone number'), '0123456789');
     await tester.tap(find.text('Choose check-in date'));
     await tester.pumpAndSettle();
@@ -64,6 +65,8 @@ void main() {
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pump();
     await tester.tap(find.text('Reserve'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes'));
     await tester.pumpAndSettle();
 
     expect(find.text('Choose Your Room'), findsOneWidget);

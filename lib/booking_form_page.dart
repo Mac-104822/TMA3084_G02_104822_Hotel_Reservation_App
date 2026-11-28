@@ -14,6 +14,7 @@ class BookingFormPage extends StatefulWidget {
 class _BookingFormPageState extends State<BookingFormPage> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
 
   DateTime? _checkIn;
@@ -23,12 +24,14 @@ class _BookingFormPageState extends State<BookingFormPage> {
   bool _accepted = false;
   String? _dateError;
   String? _policyError;
+  String _answer = 'No answer yet';
   TextStyle get errorStyle =>
       Theme.of(context).textTheme.bodySmall!.copyWith(color: Colors.red);
 
   @override
   void dispose() {
     _nameController.dispose();
+    _emailController.dispose();
     _phoneController.dispose();
     super.dispose();
   }
@@ -48,6 +51,111 @@ class _BookingFormPageState extends State<BookingFormPage> {
     });
   }
 
+  Future<void> _confirmBooking() async {
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('Confirm Booking'),
+          content: const Text('Is the information provided accurate?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, 'no'),
+              child: const Text('No'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, 'yes'),
+              child: const Text('Yes'),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted) return;
+    setState(() => _answer = result ?? 'closed');
+
+    if (_answer == 'yes') {
+      final guest = _nameController.text.trim();
+      final checkInText = MaterialLocalizations.of(context)
+          .formatShortDate(_checkIn!);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Booking saved for $guest')));
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => RoomListPage(
+            preferred: _room,
+            guests: _guests.round(),
+            checkIn: checkInText,
+          ),
+        ),
+      );
+    } else {
+      return;
+    }
+  }
+
+  void _readPolicy() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+          ),
+          child: SizedBox(
+            height: 300,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 16),
+                const ListTile(
+                  title: Text(
+                    'Hotel Policies',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const ListTile(
+                  title: Text(
+                    'Please review the following hotel policies carefuly before confirming your reservation.',
+                  ),
+                  shape: Border(bottom: BorderSide(color: Colors.grey)),
+                ),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      ListTile(
+                        title: Text('1. Check-in & Check-out'),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('- Check-in time starts at 3:00 PM.'),
+                            Text('- Check-out time is before 12:00 PM.'),
+                            Text(
+                              '- Early check-in and late check-out are subject to availability and may incur additional charges.',
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        'By accepting these policies, you acknowledge that you have read and agreed to follow the hotel\'s terms and conditions',
+                        style: TextStyle(fontSize: 10),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _submit() {
     final formIsValid = _formKey.currentState!.validate();
     final dateError = validateCheckIn(_checkIn);
@@ -58,27 +166,16 @@ class _BookingFormPageState extends State<BookingFormPage> {
     });
     if (!formIsValid || dateError != null || policyError != null) return;
 
-    final guest = _nameController.text.trim();
-    final checkInText = MaterialLocalizations.of(context)
-        .formatShortDate(_checkIn!);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Booking saved for $guest')));
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => RoomListPage(
-          preferred: _room,
-          guests: _guests.round(),
-          checkIn: checkInText,
-        ),
-      ),
-    );
+    _confirmBooking();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Book a Room')),
+      appBar: AppBar(
+        title: const Text('Book a Room'),
+        backgroundColor: Colors.teal,
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Form(
@@ -99,6 +196,16 @@ class _BookingFormPageState extends State<BookingFormPage> {
                 ), // Guest name
                 const SizedBox(height: 16),
                 TextFormField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Email address',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: validateEmail,
+                ), // Email address
+                const SizedBox(height: 16),
+                TextFormField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
                   decoration: const InputDecoration(
@@ -110,6 +217,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
                 const SizedBox(height: 16),
                 OutlinedButton.icon(
                   onPressed: _pickDate,
+                  icon: const Icon(Icons.calendar_month),
                   label: Text(
                     _checkIn == null
                         ? 'Choose check-in date'
@@ -140,14 +248,17 @@ class _BookingFormPageState extends State<BookingFormPage> {
                 SegmentedButton<RoomPreference>(
                   segments: const [
                     ButtonSegment(
+                      icon: Icon(Icons.person),
                       value: RoomPreference.single,
                       label: Text('Single'),
                     ),
                     ButtonSegment(
+                      icon: Icon(Icons.people),
                       value: RoomPreference.double,
                       label: Text('Double'),
                     ),
                     ButtonSegment(
+                      icon: Icon(Icons.family_restroom),
                       value: RoomPreference.family,
                       label: Text('Family'),
                     ),
@@ -167,8 +278,19 @@ class _BookingFormPageState extends State<BookingFormPage> {
                   },
                 ), // Include breakfast
                 const SizedBox(height: 16),
+                TextButton(
+                  style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+                  onPressed: _readPolicy,
+                  child: Text(
+                    'Hotel Policies',
+                    style: TextStyle(
+                      fontSize: 14,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
                 CheckboxListTile(
-                  title: const Text('I accept the hotel policy'),
+                  title: const Text('I accept the hotel policies'),
                   value: _accepted,
                   controlAffinity: ListTileControlAffinity.leading,
                   onChanged: (bool? value) {
@@ -178,7 +300,7 @@ class _BookingFormPageState extends State<BookingFormPage> {
                           null; // Clear error when checkbox is checked
                     });
                   },
-                ), // I accept the hotel policy
+                ), // I accept the hotel policies
                 if (_policyError != null)
                   Padding(
                     padding: const EdgeInsets.only(left: 12),
